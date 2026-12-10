@@ -1,0 +1,12 @@
+signing.properties
+local.properties
+*.jks
+*.keystore
+.gradle/
+.kotlin/
+build/
+app/build/
+.idea/
+*.iml
+server/recordings/*
+!server/recordings/.gitkeep

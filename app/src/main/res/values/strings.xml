@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">BlackBox SRT</string>
+    <string name="qs_tile_label">Sync Guard</string>
+    <string name="xposed_description">Exempt BlackBox SRT from background foreground-service and OEM freezer restrictions</string>
+</resources>

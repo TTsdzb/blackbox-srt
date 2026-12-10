@@ -1,0 +1,42 @@
+###############################################
+# BlackBox SRT - MediaMTX Configuration
+###############################################
+
+logLevel: info
+logDestinations: [stdout]
+
+# Enable SRT listener on UDP 8890
+srt: yes
+srtAddress: :8890
+
+# Local-only RTSP (bound to 127.0.0.1 in docker-compose.yml) for review
+rtsp: yes
+rtspAddress: :8554
+
+# Disable unused protocols and management endpoints to minimize attack surface
+rtmp: no
+hls: no
+webrtc: no
+api: no
+metrics: no
+pprof: no
+
+pathDefaults:
+  source: publisher
+
+  # Evidence-grade fragmented MP4 recording (crash/cut-resistant)
+  record: yes
+  recordPath: /recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+  recordFormat: fmp4
+  recordPartDuration: 1s
+  recordSegmentDuration: 15m
+  # Never auto-delete evidence
+  recordDeleteAfter: 0s
+
+  # SRT encryption passphrase (libsrt requires 10-79 chars; empty "" disables encryption)
+  # IMPORTANT: Change these before deploying!
+  srtPublishPassphrase: "CHANGE_ME_PUBLISH_PASSPHRASE"
+  srtReadPassphrase: "CHANGE_ME_READ_PASSPHRASE"
+
+paths:
+  all_others:

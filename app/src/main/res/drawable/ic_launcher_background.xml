@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Base deep slate-blue diagonal/radial gradient (#1E293B -> #0F172A) -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerColor="#1E293B"
+                android:centerX="54"
+                android:centerY="46"
+                android:endColor="#0F172A"
+                android:gradientRadius="78"
+                android:startColor="#263449"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top-to-bottom depth vignette -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#400B1120"
+                android:endX="54"
+                android:endY="108"
+                android:startColor="#001E293B"
+                android:startX="54"
+                android:startY="18"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle sky-teal optical ambient glow behind center lens -->
+    <path android:pathData="M54,12A42,42 0 1,1 54,96A42,42 0 1,1 54,12Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="54"
+                android:endColor="#0038BDF8"
+                android:gradientRadius="42"
+                android:startColor="#1E38BDF8"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle geometric optical calibration rings -->
+    <path
+        android:pathData="M54,19A35,35 0 1,1 54,89A35,35 0 1,1 54,19Z"
+        android:strokeAlpha="0.10"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="0.7" />
+    <path
+        android:pathData="M54,10A44,44 0 1,1 54,98A44,44 0 1,1 54,10Z"
+        android:strokeAlpha="0.06"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="0.7" />
+
+    <!-- Subtle diagonal optical hairlines -->
+    <path
+        android:pathData="M0,54H16M92,54H108M54,0V16M54,92V108"
+        android:strokeAlpha="0.08"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="0.6" />
+</vector>

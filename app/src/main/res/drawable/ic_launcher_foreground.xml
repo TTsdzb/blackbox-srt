@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft radial optical depth centered behind the lens (zero hard edges across bracket gaps) -->
+    <path android:pathData="M54,28A26,26 0 1,1 54,80A26,26 0 1,1 54,28Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="54"
+                android:centerY="54"
+                android:endColor="#000F172A"
+                android:gradientRadius="26"
+                android:startColor="#1838BDF8"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Outer geometric rounded-frame corner brackets (#F1F5F9 cool light titanium) -->
+    <path
+        android:pathData="M30,48V42A12,12 0 0,1 42,30H48"
+        android:strokeColor="#F1F5F9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.0" />
+    <path
+        android:pathData="M60,30H66A12,12 0 0,1 78,42V48"
+        android:strokeColor="#F1F5F9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.0" />
+    <path
+        android:pathData="M78,60V66A12,12 0 0,1 66,78H60"
+        android:strokeColor="#F1F5F9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.0" />
+    <path
+        android:pathData="M48,78H42A12,12 0 0,1 30,66V60"
+        android:strokeColor="#F1F5F9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.0" />
+
+    <!-- Subtle optical lens glass sheen inside the lens ring -->
+    <path android:pathData="M54,37.5A16.5,16.5 0 1,1 54,70.5A16.5,16.5 0 1,1 54,37.5Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="#280F172A"
+                android:endX="54"
+                android:endY="70.5"
+                android:startColor="#1CF1F5F9"
+                android:startX="54"
+                android:startY="37.5"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Concentric precision lens ring (#F1F5F9) -->
+    <path
+        android:pathData="M54,37.5A16.5,16.5 0 1,1 54,70.5A16.5,16.5 0 1,1 54,37.5Z"
+        android:strokeColor="#F1F5F9"
+        android:strokeWidth="2.6" />
+
+    <!-- Inner sky-teal (#38BDF8) focal / stream-sync arcs -->
+    <path
+        android:pathData="M46.19,47.44A10.2,10.2 0 0,1 63.24,49.69"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.9" />
+    <path
+        android:pathData="M61.81,60.56A10.2,10.2 0 0,1 44.76,58.31"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.9" />
+
+    <!-- Subtle center lens dot (#F1F5F9) -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M54,50.7A3.3,3.3 0 1,1 54,57.3A3.3,3.3 0 1,1 54,50.7Z" />
+</vector>

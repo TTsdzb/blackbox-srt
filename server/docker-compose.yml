@@ -1,0 +1,15 @@
+services:
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: blackbox-mediamtx
+    restart: unless-stopped
+    # Run as host UID/GID 1000 so recorded fMP4 files can be read/deleted without sudo
+    user: "1000:1000"
+    ports:
+      # SRT ingest (UDP)
+      - "8890:8890/udp"
+      # Local-only RTSP for debugging/review via SSH tunnel or localhost; remove if unneeded
+      - "127.0.0.1:8554:8554"
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+      - ./recordings:/recordings:rw
