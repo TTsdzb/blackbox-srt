@@ -17,8 +17,8 @@ import io.github.libxposed.api.XposedModuleInterface
  * LSPosed / libxposed API 102 module entry point bundled inside the main APK.
  *
  * Keep-alive & NMS hooks run inside `system_server` (`system`), and notification rendering
- * disguise hooks optionally run inside `com.android.systemui` (`scope.list`), affecting only
- * `io.blackbox.srt` / `io.blackbox.srt.debug` with zero disk mutations.
+ * disguise hooks are statically scoped via `module.prop` (`staticScope=true`) + `scope.list`
+ * inside `com.android.systemui`, affecting only `io.blackbox.srt` / `io.blackbox.srt.debug`.
  */
 class BlackBoxXposedModule : XposedModule() {
 

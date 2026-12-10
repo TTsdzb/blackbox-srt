@@ -803,36 +803,12 @@ private fun BlackBoxScreen(onHideFromRecents: () -> Unit) {
                 )
                 Text(
                     if (xposedState.connected) {
-                        "LSPosed 服务: ${xposedState.frameworkName} ${xposedState.frameworkVersion} (API ${xposedState.apiVersion}) | 作用域(system): ${if (xposedState.scopeContainsSystemServer) "已勾选" else "未勾选"} | 作用域(systemui): ${if (xposedState.scopeContainsSystemUi) "已勾选" else "未勾选"} | 远程配置: ${if (xposedState.remotePrefsSupported) "支持" else "不支持"}"
+                        "LSPosed 服务: ${xposedState.frameworkName} ${xposedState.frameworkVersion} (API ${xposedState.apiVersion}) | 静态作用域: system(${if (xposedState.scopeContainsSystemServer) "已生效" else "待重启"}) / systemui(${if (xposedState.scopeContainsSystemUi) "已生效" else "待重启"}) | 远程配置: ${if (xposedState.remotePrefsSupported) "支持" else "不支持"}"
                     } else {
-                        "LSPosed 服务: 未连接（请在 LSPosed 中启用模块并勾选 系统框架/系统界面，然后重启）"
+                        "LSPosed 服务: 未连接（已声明静态作用域，请在 LSPosed 中直接启用模块并重启，无需手动勾选应用）"
                     },
                     style = MaterialTheme.typography.bodySmall
                 )
-                if (xposedState.connected && !xposedState.scopeContainsSystemServer) {
-                    OutlinedButton(
-                        onClick = {
-                            XposedServiceBridge.requestSystemServerScope { _, msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("向 LSPosed 请求 system 系统框架作用域")
-                    }
-                }
-                if (xposedState.connected && !xposedState.scopeContainsSystemUi) {
-                    OutlinedButton(
-                        onClick = {
-                            XposedServiceBridge.requestSystemUiScope { _, msg ->
-                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("向 LSPosed 请求 com.android.systemui 作用域（用于伪装通知）")
-                    }
-                }
                 HorizontalDivider()
                 Text("检测到的硬件视频编码器:", style = MaterialTheme.typography.labelMedium)
                 hwEncoders.forEach { enc ->
@@ -970,9 +946,11 @@ private fun StatusCard(
                         Text(
                             when {
                                 !xposedState.connected -> "LSPosed: 未连接"
+                                xposedState.scopeContainsSystemServer && xposedState.scopeContainsSystemUi ->
+                                    "LSPosed API ${xposedState.apiVersion} (静态 ✓)"
                                 xposedState.scopeContainsSystemServer ->
                                     "LSPosed API ${xposedState.apiVersion} (system ✓)"
-                                else -> "LSPosed API ${xposedState.apiVersion} (缺 system 作用域)"
+                                else -> "LSPosed API ${xposedState.apiVersion} (待重启生效)"
                             }
                         )
                     }
