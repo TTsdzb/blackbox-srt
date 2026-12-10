@@ -148,7 +148,8 @@ class MainActivity : ComponentActivity() {
                     onRequestLocationPermissions = { requestLocationFlowPermissions() },
                     onRequestNotificationPermission = { requestPostNotificationPermission() },
                     onRequestBatteryExemption = { openBatteryOptimizationPrompt() },
-                    onHideFromRecents = { finishAndRemoveTask() }
+                    onHideFromRecents = { finishAndRemoveTask() },
+                    isChangingConfigurations = { isChangingConfigurations }
                 )
             }
         }
@@ -246,7 +247,8 @@ private fun BlackBoxMainRoute(
     onRequestLocationPermissions: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
-    onHideFromRecents: () -> Unit
+    onHideFromRecents: () -> Unit,
+    isChangingConfigurations: () -> Boolean
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -278,7 +280,9 @@ private fun BlackBoxMainRoute(
                     XposedServiceBridge.refreshScope()
                 }
                 Lifecycle.Event.ON_STOP -> {
-                    showFullscreenPreview = false
+                    if (!isChangingConfigurations()) {
+                        showFullscreenPreview = false
+                    }
                 }
                 else -> Unit
             }

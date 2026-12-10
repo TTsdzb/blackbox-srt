@@ -119,6 +119,11 @@ fun FullscreenStreamPreviewOverlay(
         supportsWideAngle = supportsWideAngle
     )
     val bitrateText = UiFormatters.formatBitrate(streamState.currentBitrateBps)
+    val resText = if (streamState.activeVideoWidth > 0 && streamState.activeVideoHeight > 0) {
+        "${streamState.activeVideoWidth}×${streamState.activeVideoHeight} · "
+    } else {
+        ""
+    }
     val isConnecting = streamState.phase == StreamPhase.CONNECTING ||
         streamState.phase == StreamPhase.RECONNECTING
 
@@ -217,7 +222,7 @@ fun FullscreenStreamPreviewOverlay(
                             )
                     )
                     Text(
-                        text = "REC · $elapsedTimeText · $bitrateText · $lensText",
+                        text = "REC · $elapsedTimeText · $bitrateText · $resText$lensText",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium
                     )

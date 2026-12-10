@@ -430,9 +430,14 @@ fun TelemetryDetailSheet(
             )
 
             DetailMetricRow("推流状态", "${streamState.phase}（重连 ${streamState.reconnectAttempt} 次）")
+            val resolutionLabel = if (streamState.activeVideoWidth > 0 && streamState.activeVideoHeight > 0) {
+                "${streamState.activeVideoWidth}×${streamState.activeVideoHeight}"
+            } else {
+                "${settings.width}×${settings.height}"
+            }
             DetailMetricRow(
-                "编码与镜头",
-                "${streamState.activeMimeType.ifBlank { settings.codecMime }} · Camera ${streamState.activeCameraId.ifBlank { settings.cameraId }}"
+                "编码、分辨率与镜头",
+                "${streamState.activeMimeType.ifBlank { settings.codecMime }} · $resolutionLabel · Camera ${streamState.activeCameraId.ifBlank { settings.cameraId }}"
             )
             DetailMetricRow("当前码率", UiFormatters.formatBitrate(streamState.currentBitrateBps))
             DetailMetricRow(

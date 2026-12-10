@@ -16,6 +16,8 @@ data class StreamState(
     val phase: StreamPhase = StreamPhase.IDLE,
     val activeMimeType: String = "",
     val activeCameraId: String = "",
+    val activeVideoWidth: Int = 0,
+    val activeVideoHeight: Int = 0,
     val currentBitrateBps: Int = 0,
     val packetsWritten: Long = 0L,
     val packetsLost: Long = 0L,

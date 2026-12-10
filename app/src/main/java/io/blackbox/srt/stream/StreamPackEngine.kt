@@ -1,6 +1,8 @@
 package io.blackbox.srt.stream
 
 import android.content.Context
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
 import android.media.AudioFormat
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -8,7 +10,10 @@ import android.net.Uri
 import android.util.Log
 import android.util.Range
 import android.util.Size
+import android.view.Display
 import android.view.Surface
+import androidx.core.content.ContextCompat
+import androidx.core.view.DisplayCompat
 import io.blackbox.srt.config.StreamSettings
 import io.blackbox.srt.device.DeviceProfile
 import io.blackbox.srt.device.HardwareCodecScanner
@@ -63,6 +68,22 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal fun normalizeSurfaceRotation(rotation: Int): Int = when (rotation) {
+    Surface.ROTATION_0,
+    Surface.ROTATION_90,
+    Surface.ROTATION_180,
+    Surface.ROTATION_270 -> rotation
+    else -> Surface.ROTATION_0
+}
+
+internal fun computeOrientedSize(width: Int, height: Int, isPortrait: Boolean): Pair<Int, Int> {
+    return if (isPortrait) {
+        minOf(width, height) to maxOf(width, height)
+    } else {
+        maxOf(width, height) to minOf(width, height)
+    }
+}
 
 internal fun launchSrtDropWatcher(
     scope: CoroutineScope,
@@ -128,11 +149,17 @@ class StreamPackEngine(
 
             val encPrefs = deviceProfile.encoderPreferences()
             val resolvedMime = HardwareCodecScanner.selectHardwareMime(settings.codecMime, encPrefs)
+            val displayRotation = resolveCurrentDisplayRotation(context)
+            val isPortrait = resolveIsRotationPortrait(context, displayRotation)
+            val (orientedW, orientedH) = computeOrientedSize(settings.width, settings.height, isPortrait)
+            Log.i(TAG, "Starting stream with displayRotation=$displayRotation oriented=${orientedW}x${orientedH}")
 
             _state.value = _state.value.copy(
                 phase = StreamPhase.CONNECTING,
                 activeMimeType = resolvedMime,
                 activeCameraId = settings.cameraId,
+                activeVideoWidth = orientedW,
+                activeVideoHeight = orientedH,
                 currentBitrateBps = settings.startBitrateKbps * 1000,
                 lastError = null
             )
@@ -176,7 +203,7 @@ class StreamPackEngine(
                             audioSourceFactory = MicrophoneSourceFactory(),
                             firstEndpointFactory = srtEndpointFactory,
                             secondEndpointFactory = DynamicEndpointFactory(),
-                            defaultRotation = Surface.ROTATION_0,
+                            defaultRotation = displayRotation,
                             surfaceProcessorFactory = processorFactory
                         ).also { dual ->
                             dual.setAudioConfig(audioConfig)
@@ -193,7 +220,7 @@ class StreamPackEngine(
                             cameraId = settings.cameraId,
                             firstEndpointFactory = srtEndpointFactory,
                             secondEndpointFactory = DynamicEndpointFactory(),
-                            defaultRotation = Surface.ROTATION_0,
+                            defaultRotation = displayRotation,
                             surfaceProcessorFactory = processorFactory
                         ).also { dual ->
                             dual.setVideoConfig(videoConfig)
@@ -209,7 +236,7 @@ class StreamPackEngine(
                             cameraId = settings.cameraId,
                             audioSourceFactory = MicrophoneSourceFactory(),
                             endpointFactory = srtEndpointFactory,
-                            defaultRotation = Surface.ROTATION_0,
+                            defaultRotation = displayRotation,
                             surfaceProcessorFactory = processorFactory
                         ).also { single ->
                             single.setAudioConfig(audioConfig)
@@ -224,7 +251,7 @@ class StreamPackEngine(
                             context = context,
                             cameraId = settings.cameraId,
                             endpointFactory = srtEndpointFactory,
-                            defaultRotation = Surface.ROTATION_0,
+                            defaultRotation = displayRotation,
                             surfaceProcessorFactory = processorFactory
                         ).also { single ->
                             single.setVideoConfig(videoConfig)
@@ -258,6 +285,8 @@ class StreamPackEngine(
                     phase = StreamPhase.STREAMING,
                     activeMimeType = resolvedMime,
                     activeCameraId = settings.cameraId,
+                    activeVideoWidth = orientedW,
+                    activeVideoHeight = orientedH,
                     localBackupFile = backupFile?.name,
                     connectedSinceMillis = System.currentTimeMillis(),
                     reconnectAttempt = 0,
@@ -469,6 +498,33 @@ class StreamPackEngine(
             sampleRate = settings.audioSampleRate,
             channelConfig = AudioFormat.CHANNEL_IN_MONO
         )
+    }
+
+    private fun resolveCurrentDisplayRotation(context: Context): Int {
+        val dmRotation = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?.rotation
+        val rawRotation = dmRotation
+            ?: runCatching { ContextCompat.getDisplayOrDefault(context).rotation }.getOrNull()
+            ?: Surface.ROTATION_0
+        return normalizeSurfaceRotation(rawRotation)
+    }
+
+    private fun resolveIsRotationPortrait(context: Context, rotation: Int): Boolean {
+        val display = (context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
+            ?.getDisplay(Display.DEFAULT_DISPLAY)
+            ?: runCatching { ContextCompat.getDisplayOrDefault(context) }.getOrNull()
+        val naturalPortrait = if (display != null) {
+            val mode = DisplayCompat.getMode(context, display)
+            mode.physicalWidth < mode.physicalHeight
+        } else {
+            context.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        }
+        return if (naturalPortrait) {
+            rotation == Surface.ROTATION_0 || rotation == Surface.ROTATION_180
+        } else {
+            rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+        }
     }
 
     private fun prepareLocalBackupFile(maxFiles: Int): File {
