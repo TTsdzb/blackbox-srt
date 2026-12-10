@@ -13,6 +13,7 @@ import io.blackbox.srt.config.StreamSettings
 import io.blackbox.srt.device.DeviceProfile
 import io.blackbox.srt.device.HardwareCodecScanner
 import io.blackbox.srt.overlay.WatermarkBitmapRenderer
+import io.blackbox.srt.overlay.WatermarkSurfaceProcessor
 import io.blackbox.srt.overlay.WatermarkSurfaceProcessorFactory
 import io.github.thibaultbee.streampack.core.configuration.BitrateRegulatorConfig
 import io.github.thibaultbee.streampack.core.configuration.mediadescriptor.UriMediaDescriptor
@@ -92,6 +93,7 @@ class StreamPackEngine(
 
     private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
+    private val previewLock = Any()
 
     private val _state = MutableStateFlow(StreamState())
     override val state: StateFlow<StreamState> = _state.asStateFlow()
@@ -100,6 +102,10 @@ class StreamPackEngine(
     private var watermarkEnabledFlag = true
 
     private var activeStreamer: IStreamer? = null
+    private var activeProcessor: WatermarkSurfaceProcessor? = null
+    private var previewSurface: Surface? = null
+    private var previewWidth: Int = 0
+    private var previewHeight: Int = 0
     private var throwableObserverJob: Job? = null
     private var srtOpenObserverJob: Job? = null
     private var telemetryJob: Job? = null
@@ -134,7 +140,8 @@ class StreamPackEngine(
             try {
                 val processorFactory = WatermarkSurfaceProcessorFactory(
                     bitmapRenderer = bitmapRenderer,
-                    isWatermarkEnabled = { watermarkEnabledFlag }
+                    isWatermarkEnabled = { watermarkEnabledFlag },
+                    onProcessorCreated = ::registerActiveProcessor
                 )
 
                 val videoConfig = buildVideoConfig(settings, resolvedMime, encPrefs.keyFrameIntervalSec, encPrefs.enableIntraRefresh)
@@ -318,6 +325,51 @@ class StreamPackEngine(
         )
     }
 
+    override fun attachPreviewSurface(surface: Surface, width: Int, height: Int) {
+        val processor = synchronized(previewLock) {
+            previewSurface = surface
+            previewWidth = width
+            previewHeight = height
+            activeProcessor
+        }
+        if (surface.isValid) {
+            processor?.attachPreviewSurface(surface, width, height)
+        }
+    }
+
+    override fun updatePreviewSurfaceSize(surface: Surface, width: Int, height: Int) {
+        val processor = synchronized(previewLock) {
+            if (previewSurface === surface) {
+                previewWidth = width
+                previewHeight = height
+            }
+            activeProcessor
+        }
+        processor?.updatePreviewSurfaceSize(surface, width, height)
+    }
+
+    override fun detachPreviewSurface(surface: Surface) {
+        val processor = synchronized(previewLock) {
+            if (previewSurface === surface) {
+                previewSurface = null
+                previewWidth = 0
+                previewHeight = 0
+            }
+            activeProcessor
+        }
+        processor?.detachPreviewSurfaceSync(surface)
+    }
+
+    private fun registerActiveProcessor(processor: WatermarkSurfaceProcessor) {
+        val (surface, w, h) = synchronized(previewLock) {
+            activeProcessor = processor
+            Triple(previewSurface, previewWidth, previewHeight)
+        }
+        if (surface != null && surface.isValid) {
+            processor.attachPreviewSurface(surface, w, h)
+        }
+    }
+
     override fun release() {
         engineScope.launch {
             mutex.withLock {
@@ -333,6 +385,10 @@ class StreamPackEngine(
         srtOpenObserverJob = null
         throwableObserverJob?.cancel()
         throwableObserverJob = null
+
+        synchronized(previewLock) {
+            activeProcessor = null
+        }
 
         val streamer = activeStreamer
         activeStreamer = null

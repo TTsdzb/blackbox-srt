@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Save
@@ -256,13 +257,14 @@ private fun BitrateSparkBars(
 fun PrimaryActionRow(
     isRunning: Boolean,
     onToggleStream: () -> Unit,
+    onOpenPreview: () -> Unit,
     onHideFromRecents: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (isRunning) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Button(
@@ -275,7 +277,7 @@ fun PrimaryActionRow(
                 containerColor = if (isRunning) scheme.errorContainer else scheme.primary,
                 contentColor = if (isRunning) scheme.onErrorContainer else scheme.onPrimary
             ),
-            contentPadding = PaddingValues(horizontal = 20.dp)
+            contentPadding = PaddingValues(horizontal = if (isRunning) 16.dp else 20.dp)
         ) {
             Icon(
                 imageVector = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
@@ -284,7 +286,7 @@ fun PrimaryActionRow(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isRunning) "停止录制" else "开始黑匣子录制",
+                text = if (isRunning) "停止推流" else "开始黑匣子录制",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -292,11 +294,38 @@ fun PrimaryActionRow(
             )
         }
 
+        if (isRunning) {
+            FilledTonalButton(
+                onClick = onOpenPreview,
+                modifier = Modifier.height(60.dp),
+                shape = CircleShape,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = scheme.tertiaryContainer,
+                    contentColor = scheme.onTertiaryContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Fullscreen,
+                    contentDescription = "全屏预览",
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "预览",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         FilledTonalButton(
             onClick = onHideFromRecents,
             modifier = Modifier.height(60.dp),
             shape = CircleShape,
-            contentPadding = PaddingValues(horizontal = 18.dp)
+            contentPadding = PaddingValues(horizontal = if (isRunning) 16.dp else 18.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.VisibilityOff,
@@ -305,10 +334,11 @@ fun PrimaryActionRow(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "隐身后台",
+                text = if (isRunning) "隐身" else "隐身后台",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

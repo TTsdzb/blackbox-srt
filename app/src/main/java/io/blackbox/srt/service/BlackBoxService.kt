@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.util.Log
+import android.view.Surface
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -74,6 +75,7 @@ class BlackBoxService : LifecycleService() {
             }
         )
 
+        registerServicePreviewBridge()
         lifecycleScope.launch {
             streamEngine.state.collect { st ->
                 _streamState.value = st
@@ -350,6 +352,11 @@ class BlackBoxService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        synchronized(previewBridgeLock) {
+            if (activeInstance === this) {
+                activeInstance = null
+            }
+        }
         userRequestedRunning = false
         _isServiceRunning.value = false
         XposedServiceBridge.syncKeepAlivePreference(
@@ -363,6 +370,16 @@ class BlackBoxService : LifecycleService() {
         bitmapRenderer.release()
         releaseWakeAndWifiLocks()
         super.onDestroy()
+    }
+
+    private fun registerServicePreviewBridge() {
+        val (pendingSurface, pendingW, pendingH) = synchronized(previewBridgeLock) {
+            activeInstance = this
+            Triple(pendingPreviewSurface, pendingPreviewWidth, pendingPreviewHeight)
+        }
+        if (pendingSurface != null && pendingSurface.isValid) {
+            streamEngine.attachPreviewSurface(pendingSurface, pendingW, pendingH)
+        }
     }
 
     companion object {
@@ -379,6 +396,45 @@ class BlackBoxService : LifecycleService() {
 
         private val _locationState = MutableStateFlow(LocationSnapshot())
         val locationState: StateFlow<LocationSnapshot> = _locationState.asStateFlow()
+
+        private val previewBridgeLock = Any()
+        private var activeInstance: BlackBoxService? = null
+        private var pendingPreviewSurface: Surface? = null
+        private var pendingPreviewWidth: Int = 0
+        private var pendingPreviewHeight: Int = 0
+
+        fun attachPreviewSurface(surface: Surface, width: Int, height: Int) {
+            val instance = synchronized(previewBridgeLock) {
+                pendingPreviewSurface = surface
+                pendingPreviewWidth = width
+                pendingPreviewHeight = height
+                activeInstance
+            }
+            instance?.streamEngine?.attachPreviewSurface(surface, width, height)
+        }
+
+        fun updatePreviewSurfaceSize(surface: Surface, width: Int, height: Int) {
+            val instance = synchronized(previewBridgeLock) {
+                if (pendingPreviewSurface === surface) {
+                    pendingPreviewWidth = width
+                    pendingPreviewHeight = height
+                }
+                activeInstance
+            }
+            instance?.streamEngine?.updatePreviewSurfaceSize(surface, width, height)
+        }
+
+        fun detachPreviewSurface(surface: Surface) {
+            val instance = synchronized(previewBridgeLock) {
+                if (pendingPreviewSurface === surface) {
+                    pendingPreviewSurface = null
+                    pendingPreviewWidth = 0
+                    pendingPreviewHeight = 0
+                }
+                activeInstance
+            }
+            instance?.streamEngine?.detachPreviewSurface(surface)
+        }
 
         fun start(context: Context) {
             val intent = Intent(context, BlackBoxService::class.java).apply {

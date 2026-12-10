@@ -33,12 +33,41 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.Callable
 import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+
+data class ViewportRect(val x: Int, val y: Int, val width: Int, val height: Int)
+
+internal fun computeAspectFitViewport(
+    surfaceWidth: Int,
+    surfaceHeight: Int,
+    contentWidth: Int,
+    contentHeight: Int
+): ViewportRect {
+    if (surfaceWidth <= 0 || surfaceHeight <= 0 || contentWidth <= 0 || contentHeight <= 0) {
+        return ViewportRect(0, 0, surfaceWidth.coerceAtLeast(1), surfaceHeight.coerceAtLeast(1))
+    }
+    val surfaceAspect = surfaceWidth.toFloat() / surfaceHeight.toFloat()
+    val contentAspect = contentWidth.toFloat() / contentHeight.toFloat()
+    return if (surfaceAspect > contentAspect) {
+        val vpH = surfaceHeight
+        val vpW = (surfaceHeight * contentAspect).roundToInt().coerceIn(1, surfaceWidth)
+        val vpX = (surfaceWidth - vpW) / 2
+        ViewportRect(vpX, 0, vpW, vpH)
+    } else {
+        val vpW = surfaceWidth
+        val vpH = (surfaceWidth / contentAspect).roundToInt().coerceIn(1, surfaceHeight)
+        val vpY = (surfaceHeight - vpH) / 2
+        ViewportRect(0, vpY, vpW, vpH)
+    }
+}
 
 @OptIn(InternalStreamPackApi::class)
 class WatermarkSurfaceProcessorFactory(
     private val bitmapRenderer: WatermarkBitmapRenderer,
-    private val isWatermarkEnabled: () -> Boolean
+    private val isWatermarkEnabled: () -> Boolean,
+    private val onProcessorCreated: (WatermarkSurfaceProcessor) -> Unit = {}
 ) : ISurfaceProcessor.Factory {
     override fun create(
         context: Context,
@@ -49,7 +78,7 @@ class WatermarkSurfaceProcessorFactory(
             glExecutor = dispatcherProvider.createVideoHandlerExecutor("WatermarkGL"),
             bitmapRenderer = bitmapRenderer,
             isWatermarkEnabled = isWatermarkEnabled
-        )
+        ).also(onProcessorCreated)
     }
 }
 
@@ -77,6 +106,13 @@ class WatermarkSurfaceProcessor(
         val eglSurface: EGLSurface,
         val width: Int,
         val height: Int
+    )
+
+    private data class PreviewEntry(
+        val surface: Surface,
+        val eglSurface: EGLSurface,
+        var width: Int,
+        var height: Int
     )
 
     private object SystemTimeProvider : TimeProvider {
@@ -109,9 +145,11 @@ class WatermarkSurfaceProcessor(
 
     private val texMatrix = FloatArray(16)
     private val outMatrix = FloatArray(16)
+    private val previewMatrix = FloatArray(16)
 
     private val inputs = mutableListOf<InputEntry>()
     private val outputs = mutableMapOf<Surface, OutputEntry>()
+    private var previewEntry: PreviewEntry? = null
 
     private val fullVertexBuf: FloatBuffer = createFloatBuffer(
         floatArrayOf(
@@ -249,6 +287,61 @@ class WatermarkSurfaceProcessor(
         }
     }
 
+    fun attachPreviewSurface(surface: Surface, width: Int, height: Int) {
+        if (released.get()) return
+        glExecutor.post {
+            if (released.get() || !surface.isValid) return@post
+            val existing = previewEntry
+            if (existing?.surface === surface) {
+                if (width > 0) existing.width = width
+                if (height > 0) existing.height = height
+                return@post
+            }
+            existing?.let { destroyPreviewEntry(it) }
+            previewEntry = null
+            val eglSurface = createWindowSurface(surface) ?: return@post
+            val resolvedW = width.takeIf { it > 0 }
+                ?: querySurface(eglSurface, EGL14.EGL_WIDTH).coerceAtLeast(1)
+            val resolvedH = height.takeIf { it > 0 }
+                ?: querySurface(eglSurface, EGL14.EGL_HEIGHT).coerceAtLeast(1)
+            previewEntry = PreviewEntry(surface, eglSurface, resolvedW, resolvedH)
+        }
+    }
+
+    fun updatePreviewSurfaceSize(surface: Surface, width: Int, height: Int) {
+        if (released.get()) return
+        glExecutor.post {
+            val existing = previewEntry ?: return@post
+            if (existing.surface === surface) {
+                if (width > 0) existing.width = width
+                if (height > 0) existing.height = height
+            }
+        }
+    }
+
+    fun detachPreviewSurfaceSync(surface: Surface) {
+        if (released.get()) return
+        if (Thread.currentThread() === glExecutor.handler.looper.thread) {
+            if (previewEntry?.surface === surface) {
+                previewEntry?.let { destroyPreviewEntry(it) }
+                previewEntry = null
+            }
+            return
+        }
+        val task = FutureTask<Unit> {
+            if (previewEntry?.surface === surface) {
+                previewEntry?.let { destroyPreviewEntry(it) }
+                previewEntry = null
+            }
+        }
+        runCatching {
+            glExecutor.post(task)
+            task.get(500L, TimeUnit.MILLISECONDS)
+        }.onFailure { t ->
+            Log.w(TAG, "Timed out or failed detaching preview surface", t)
+        }
+    }
+
     override fun onFrameAvailable(surfaceTexture: SurfaceTexture) {
         if (released.get()) return
         val input = inputs.firstOrNull { it.surfaceTexture === surfaceTexture } ?: return
@@ -269,6 +362,10 @@ class WatermarkSurfaceProcessor(
         val bitmapPair = if (drawOverlay) bitmapRenderer.acquireBitmap() else (null to uploadedBitmapVersion)
 
         val entries = outputs.values.toList()
+        var referenceWidth = 0
+        var referenceHeight = 0
+        var hasReferenceMatrix = false
+
         for (entry in entries) {
             val so = entry.surfaceOutput
             if (so is SurfaceOutput && !so.isStreaming()) {
@@ -290,6 +387,12 @@ class WatermarkSurfaceProcessor(
                 } else {
                     Matrix.setIdentityM(outMatrix, 0)
                     so.updateTransformMatrix(outMatrix, texMatrix)
+                    if (!hasReferenceMatrix) {
+                        System.arraycopy(outMatrix, 0, previewMatrix, 0, 16)
+                        referenceWidth = entry.width
+                        referenceHeight = entry.height
+                        hasReferenceMatrix = true
+                    }
                     drawOesFrame(input.oesTexId, outMatrix)
                     val bmp = bitmapPair.first
                     if (drawOverlay && bmp != null) {
@@ -304,12 +407,97 @@ class WatermarkSurfaceProcessor(
                 Log.w(TAG, "Frame render error", t)
             }
         }
+
+        val preview = previewEntry
+        if (preview != null) {
+            renderPreviewFrame(
+                preview = preview,
+                input = input,
+                entries = entries,
+                hasReferenceMatrixInitial = hasReferenceMatrix,
+                referenceWidthInitial = referenceWidth,
+                referenceHeightInitial = referenceHeight,
+                drawOverlay = drawOverlay,
+                bitmapPair = bitmapPair
+            )
+        }
+    }
+
+    private fun renderPreviewFrame(
+        preview: PreviewEntry,
+        input: InputEntry,
+        entries: List<OutputEntry>,
+        hasReferenceMatrixInitial: Boolean,
+        referenceWidthInitial: Int,
+        referenceHeightInitial: Int,
+        drawOverlay: Boolean,
+        bitmapPair: Pair<Bitmap?, Long>
+    ) {
+        try {
+            if (!preview.surface.isValid) {
+                destroyPreviewEntry(preview)
+                previewEntry = null
+                return
+            }
+
+            var hasReferenceMatrix = hasReferenceMatrixInitial
+            var referenceWidth = referenceWidthInitial
+            var referenceHeight = referenceHeightInitial
+            if (!hasReferenceMatrix) {
+                val fallback = entries.firstOrNull()
+                if (fallback != null) {
+                    Matrix.setIdentityM(previewMatrix, 0)
+                    fallback.surfaceOutput.updateTransformMatrix(previewMatrix, texMatrix)
+                    referenceWidth = fallback.width
+                    referenceHeight = fallback.height
+                    hasReferenceMatrix = true
+                }
+            }
+            if (!hasReferenceMatrix) return
+
+            if (!EGL14.eglMakeCurrent(eglDisplay, preview.eglSurface, preview.eglSurface, eglContext)) {
+                return
+            }
+            val surfaceW = querySurface(preview.eglSurface, EGL14.EGL_WIDTH).takeIf { it > 0 }
+                ?: preview.width
+            val surfaceH = querySurface(preview.eglSurface, EGL14.EGL_HEIGHT).takeIf { it > 0 }
+                ?: preview.height
+
+            GLES20.glViewport(0, 0, surfaceW, surfaceH)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+
+            val vp = computeAspectFitViewport(surfaceW, surfaceH, referenceWidth, referenceHeight)
+            GLES20.glViewport(vp.x, vp.y, vp.width, vp.height)
+
+            if (!isMuted) {
+                drawOesFrame(input.oesTexId, previewMatrix)
+                val bmp = bitmapPair.first
+                if (drawOverlay && bmp != null) {
+                    uploadOverlayIfDirty(bmp, bitmapPair.second)
+                    drawOverlayQuad(bmp.width, bmp.height, referenceWidth, referenceHeight)
+                }
+            }
+
+            if (!EGL14.eglSwapBuffers(eglDisplay, preview.eglSurface)) {
+                if (EGL14.eglGetError() == EGL14.EGL_BAD_SURFACE) {
+                    destroyPreviewEntry(preview)
+                    previewEntry = null
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Preview frame render warning", t)
+        } finally {
+            runCatching { makePbufferCurrent() }
+        }
     }
 
     override fun release() {
         if (!released.compareAndSet(false, true)) return
         try {
             runOnGlThreadSync {
+                previewEntry?.let { destroyPreviewEntry(it) }
+                previewEntry = null
                 outputs.values.forEach { destroyOutputEntry(it) }
                 outputs.clear()
                 inputs.forEach { releaseInputEntry(it) }
@@ -483,6 +671,13 @@ class WatermarkSurfaceProcessor(
     }
 
     private fun destroyOutputEntry(entry: OutputEntry) {
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY && entry.eglSurface != EGL14.EGL_NO_SURFACE) {
+            makePbufferCurrent()
+            EGL14.eglDestroySurface(eglDisplay, entry.eglSurface)
+        }
+    }
+
+    private fun destroyPreviewEntry(entry: PreviewEntry) {
         if (eglDisplay != EGL14.EGL_NO_DISPLAY && entry.eglSurface != EGL14.EGL_NO_SURFACE) {
             makePbufferCurrent()
             EGL14.eglDestroySurface(eglDisplay, entry.eglSurface)

@@ -1,5 +1,6 @@
 package io.blackbox.srt.stream
 
+import android.view.Surface
 import io.blackbox.srt.config.StreamSettings
 import kotlinx.coroutines.flow.StateFlow
 
@@ -34,5 +35,8 @@ interface StreamEngine {
     suspend fun start(settings: StreamSettings)
     suspend fun stop()
     suspend fun updateZoom(zoomRatio: Float)
+    fun attachPreviewSurface(surface: Surface, width: Int, height: Int) {}
+    fun updatePreviewSurfaceSize(surface: Surface, width: Int, height: Int) {}
+    fun detachPreviewSurface(surface: Surface) {}
     fun release()
 }

@@ -88,6 +88,7 @@ import io.blackbox.srt.ui.components.QuickControlTilesGrid
 import io.blackbox.srt.ui.components.QuietGuardBanner
 import io.blackbox.srt.ui.screens.AdvancedDiagnosticsSheet
 import io.blackbox.srt.ui.screens.CaptureContent
+import io.blackbox.srt.ui.screens.FullscreenStreamPreviewOverlay
 import io.blackbox.srt.ui.screens.NotificationCopySheet
 import io.blackbox.srt.ui.screens.SrtServerEditSheet
 import io.blackbox.srt.ui.screens.StealthContent
@@ -263,6 +264,7 @@ private fun BlackBoxMainRoute(
     var showNotificationCopySheet by remember { mutableStateOf(false) }
     var showTelemetrySheet by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showFullscreenPreview by rememberSaveable { mutableStateOf(false) }
 
     var rootAvailable by remember { mutableStateOf(false) }
     var encoders by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -270,9 +272,15 @@ private fun BlackBoxMainRoute(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                resumeTick++
-                XposedServiceBridge.refreshScope()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    resumeTick++
+                    XposedServiceBridge.refreshScope()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    showFullscreenPreview = false
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -302,6 +310,12 @@ private fun BlackBoxMainRoute(
         streamState.phase == StreamPhase.CONNECTING ||
         streamState.phase == StreamPhase.STREAMING ||
         streamState.phase == StreamPhase.RECONNECTING
+
+    LaunchedEffect(isActivePhase) {
+        if (!isActivePhase) {
+            showFullscreenPreview = false
+        }
+    }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val bitrateHistory = remember { mutableStateListOf<Float>() }
@@ -466,6 +480,7 @@ private fun BlackBoxMainRoute(
                         PrimaryActionRow(
                             isRunning = isActivePhase,
                             onToggleStream = toggleRecording,
+                            onOpenPreview = { showFullscreenPreview = true },
                             onHideFromRecents = onHideFromRecents
                         )
 
@@ -607,6 +622,7 @@ private fun BlackBoxMainRoute(
                                 PrimaryActionRow(
                                     isRunning = isActivePhase,
                                     onToggleStream = toggleRecording,
+                                    onOpenPreview = { showFullscreenPreview = true },
                                     onHideFromRecents = onHideFromRecents
                                 )
                                 QuickControlTilesGrid(
@@ -655,6 +671,19 @@ private fun BlackBoxMainRoute(
                     }
                 }
             }
+        }
+
+        if (showFullscreenPreview && isActivePhase) {
+            FullscreenStreamPreviewOverlay(
+                streamState = streamState,
+                settings = settings,
+                supportsWideAngle = supportsWideAngle,
+                elapsedTimeText = elapsedText,
+                onAttachSurface = BlackBoxService::attachPreviewSurface,
+                onSurfaceSizeChanged = BlackBoxService::updatePreviewSurfaceSize,
+                onDetachSurface = BlackBoxService::detachPreviewSurface,
+                onExitPreview = { showFullscreenPreview = false }
+            )
         }
     }
 
